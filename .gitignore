@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.tmp
+.DS_Store
+.env
+# your library: photos, database, vectors and chats stay on your machine
+metadata.db*
+chat_memory.db*
+*.db
+embeddings/*
+!embeddings/.gitkeep
+eval/queries.json
+eval/results.json
+eval/latency.json
+eval/agent_results.json
+eval/coco_subset.txt
+eval/coco/
+eval/report.txt
+eval/agent_report.txt
+.pytest_cache/

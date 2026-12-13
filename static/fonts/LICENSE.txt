@@ -1,0 +1,2 @@
+Fonts bundled from Fontsource (fontsource.org): Archivo (variable: weight + width) and Inter (variable weight).
+Both are licensed under the SIL Open Font License 1.1: https://openfontlicense.org

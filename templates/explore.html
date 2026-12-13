@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Explore · Visual Diary{% endblock %}
+{% block content %}
+<div class="page explore">
+  <aside class="filters panel" aria-label="Filters">
+    <section>
+      <div style="display:flex; justify-content:space-between; align-items:baseline">
+        <h2>Timeline</h2>
+        <button class="chip" id="all-years" style="padding:4px 10px; font-size:12px">All years</button>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </section>
+    <section>
+      <h2>Setting</h2>
+      <div class="seg" data-key="setting">
+        <button data-v="" aria-pressed="true">Any</button><button data-v="outdoor" aria-pressed="false">Outdoor</button><button data-v="indoor" aria-pressed="false">Indoor</button>
+      </div>
+    </section>
+    <section>
+      <h2>People</h2>
+      <div class="seg" data-key="people">
+        <button data-v="" aria-pressed="true">Anyone</button><button data-v="solo" aria-pressed="false">Just one</button><button data-v="group" aria-pressed="false">Groups</button>
+      </div>
+      <p class="muted" style="font-size:12px; margin:8px 0 0">Setting and people come from the AI descriptions ({{ described }} photos described).</p>
+    </section>
+    <section>
+      <h2>Places</h2>
+      <div id="places"></div>
+    </section>
+  </aside>
+  <section class="ex-results" aria-label="Results">
+    <div class="enter">
+      <div class="eyebrow">Explore</div>
+      <h1 class="display d-lg" style="margin-top:8px">Go back in time</h1>
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:14px 0 20px">
+        <span class="muted" aria-live="polite"><b style="color:var(--fg); font-weight:600" id="count">…</b> · <span id="summary">All years</span></span>
+        <button class="chip" id="clear">Clear filters</button>
+        <button class="chip" id="view-all" hidden>View all</button>
+      </div>
+    </div>
+    <div class="ex-grid" id="grid"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, openSheet } = VD;
+  const state = { year: '', setting: '', people: '', place: '' };
+  let lastPhotos = [], reqId = 0;
+  async function load() {
+    const id = ++reqId;
+    const r = await fetch('/api/explore?' + new URLSearchParams(state));
+    const d = await r.json();
+    if (id !== reqId) return;
+    // timeline
+    const max = Math.max(1, ...d.years.map(y => y.count));
+    document.getElementById('timeline').innerHTML = d.years.length ? d.years.slice(-10).map(y =>
+      `<button aria-pressed="${String(y.year) === state.year}" data-year="${y.year}" aria-label="${y.year}: ${y.count} memories">
+         <span class="bar-v" style="height:${Math.max(6, Math.round(y.count / max * 78))}px"></span><small>'${String(y.year).slice(2)}</small></button>`).join('')
+      : '<p class="muted" style="font-size:13px">No dates yet.</p>';
+    document.querySelectorAll('#timeline button').forEach(b => b.onclick = () => { state.year = state.year === b.dataset.year ? '' : b.dataset.year; load(); });
+    // places
+    document.getElementById('places').innerHTML = d.places.length ? d.places.map(p =>
+      `<button class="place-row" data-place="${esc(p.name)}" aria-pressed="${p.name === state.place}"><i></i><span>${esc(p.name)}</span><small>${p.count}</small></button>`).join('')
+      : '<p class="muted" style="font-size:13px; margin:0">No locations recorded. Photos need GPS data from the camera.</p>';
+    document.querySelectorAll('.place-row').forEach(b => b.onclick = () => { state.place = state.place === b.dataset.place ? '' : b.dataset.place; load(); });
+    // results
+    lastPhotos = d.photos;
+    document.getElementById('count').textContent = d.count + (d.count === 1 ? ' memory' : ' memories');
+    const bits = [state.year || 'All years', state.setting, state.people === 'solo' ? 'one person' : state.people === 'group' ? 'groups' : '', state.place].filter(Boolean);
+    document.getElementById('summary').textContent = bits.join(' · ');
+    const grid = document.getElementById('grid');
+    grid.innerHTML = d.photos.length ? d.photos.map((p, i) =>
+      `<a class="tile" href="${esc(p.href)}" style="animation-delay:${i * 0.04}s"><img src="${esc(p.url)}" alt="" loading="lazy"><span class="cap show"><b>${esc(p.title)}</b><span>${esc(p.caption || p.line)}</span></span></a>`).join('')
+      : '<div class="empty" style="grid-column:1/-1">No memories match all of these. Try another year or clear a filter.</div>';
+    document.getElementById('view-all').hidden = d.count <= d.photos.length;
+  }
+  document.querySelectorAll('.seg[data-key]').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => {
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    state[seg.dataset.key] = b.dataset.v; load();
+  }));
+  document.getElementById('all-years').onclick = () => { state.year = ''; load(); };
+  document.getElementById('clear').onclick = () => {
+    Object.keys(state).forEach(k => state[k] = '');
+    document.querySelectorAll('.seg[data-key] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === ''));
+    load();
+  };
+  document.getElementById('view-all').onclick = async () => {
+    const r = await fetch('/api/explore?' + new URLSearchParams({ ...state, limit: 'all' }));
+    openSheet(document.getElementById('summary').textContent, (await r.json()).photos);
+  };
+  load();
+})();
+</script>
+{% endblock %}

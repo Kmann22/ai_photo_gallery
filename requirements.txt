@@ -1,0 +1,28 @@
+flask>=3.0
+torch
+torchvision
+numpy
+pillow
+faiss-cpu
+scikit-learn
+geopy
+watchdog
+tabulate
+ftfy
+regex
+tqdm
+# OpenAI CLIP is installed from GitHub:
+clip @ git+https://github.com/openai/CLIP.git
+
+# --- AI layer ---
+sentence-transformers>=3.0       # text embeddings for the description index (runs locally)
+google-genai>=1.0                # Gemini: assistant + photo descriptions
+langgraph>=1.0                   # agent orchestration (state, branching, human approval)
+langgraph-checkpoint-sqlite>=2.0 # conversation memory that survives restarts
+python-dotenv                    # reads .env
+
+# --- voice questions (optional: without it the browser's own speech recognition is used) ---
+faster-whisper>=1.0              # local Whisper speech-to-text
+
+# --- tests (optional) ---
+# pytest

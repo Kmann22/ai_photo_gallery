@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Visual Diary · Memories{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block before %}<div class="ambient" id="ambient" aria-hidden="true"><div class="smoke"></div><div class="veil"></div></div>{% endblock %}
+{% block content %}
+  {% if error %}<div class="home-note error-note" role="alert">{{ error }}</div>{% endif %}
+  {% if photos %}
+  <div id="carousel"></div>
+  {% else %}
+  <div class="page" style="justify-content:center; align-items:center; text-align:center">
+    <h1 class="display d-xl">No memories yet</h1>
+    <p class="muted" style="max-width:460px; line-height:1.6">Drop photos into <code>data/raw</code> while the app runs, or run <code>python ingest.py</code>. They appear here automatically.</p>
+  </div>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  const photos = {{ photos|tojson }};
+  if (photos.length) new VD.Carousel3D(document.getElementById('carousel'), photos, {
+    titles: true, autoplay: 5000, ambient: document.getElementById('ambient'),
+    footer: '<a class="btn btn-caps" href="/assistant" style="padding:8px 14px">Ask AI →</a>'
+  });
+</script>
+{% endblock %}

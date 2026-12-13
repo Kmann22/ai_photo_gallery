@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Albums · Visual Diary{% endblock %}
+{% macro stacks(list) %}
+  <div class="stacks">
+    {% for a in list %}
+    <a class="stack enter" href="{{ a.href }}" style="animation-delay: {{ loop.index0 * 0.07 }}s">
+      <div class="pile">
+        <img class="b2" src="{{ a.back2 }}" alt="" loading="lazy">
+        <img class="b1" src="{{ a.back1 }}" alt="" loading="lazy">
+        <img class="front" src="{{ a.cover }}" alt="" loading="lazy">
+        <span class="tag">{{ a.badge }}</span>
+      </div>
+      <h3>{{ a.name }}</h3>
+      <p>{{ a.meta }}</p>
+    </a>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="page">
+  <div class="head enter">
+    <div>
+      <div class="eyebrow">Albums</div>
+      <h1 class="display d-lg" style="margin-top:8px">Little islands of memory</h1>
+    </div>
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+      <div class="seg" role="tablist" aria-label="Album type">
+        <button role="tab" id="tab-mine" aria-selected="{{ 'true' if mine else 'false' }}" aria-controls="panel-mine">Yours · {{ mine|length }}</button>
+        <button role="tab" id="tab-smart" aria-selected="{{ 'false' if mine else 'true' }}" aria-controls="panel-smart">Smart · {{ smart|length }}</button>
+      </div>
+      <a class="btn" href="/assistant" style="border-color:var(--accent); color:var(--accent)">+ New album</a>
+    </div>
+  </div>
+  <section id="panel-mine" role="tabpanel" aria-labelledby="tab-mine" {% if not mine %}hidden{% endif %}>
+    <p class="muted" style="margin:0 0 26px">Albums you saved with Ask AI. Hover a stack to fan it out.</p>
+    {{ stacks(mine) }}
+  </section>
+  <section id="panel-smart" role="tabpanel" aria-labelledby="tab-smart" {% if mine %}hidden{% endif %}>
+    <p class="muted" style="margin:0 0 26px">Grouped automatically by what’s in the photos. They update as new photos arrive.{% if not mine %} Save your own with <a href="/assistant">Ask AI</a>.{% endif %}</p>
+    {% if smart %}{{ stacks(smart) }}{% else %}<div class="empty">Smart albums appear once photos are indexed.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const tabs = { mine: document.getElementById('tab-mine'), smart: document.getElementById('tab-smart') };
+  function show(key) {
+    for (const k in tabs) {
+      const on = k === key;
+      tabs[k].setAttribute('aria-selected', on);
+      const panel = document.getElementById('panel-' + k);
+      panel.hidden = !on;
+      if (on) panel.querySelectorAll('.enter').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+    }
+  }
+  tabs.mine.onclick = () => show('mine');
+  tabs.smart.onclick = () => show('smart');
+</script>
+{% endblock %}

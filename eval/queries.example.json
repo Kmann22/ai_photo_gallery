@@ -1,0 +1,7 @@
+[
+  {"query": "sunset over the sea", "relevant": ["IMG_0012.jpg", "IMG_0013.jpg"]},
+  {"query": "someone holding a certificate", "relevant": ["IMG_0450.jpg"]},
+  {"query": "two people eating at a restaurant", "relevant": []},
+  {"query": "old town square at night", "relevant": []},
+  {"query": "dog playing outdoors", "relevant": []}
+]

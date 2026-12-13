@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ photo.title }} · Visual Diary{% endblock %}
+{% block content %}
+<div class="page photo-page">
+  <section class="photo-main" aria-label="Photo">
+    <a href="/" class="muted" style="font-size:13px; text-decoration:none; align-self:flex-start">← Back to memories</a>
+    <div class="frame">
+      <img class="blur" src="{{ photo.url }}" alt="" aria-hidden="true">
+      <img class="main" src="{{ photo.url }}" alt="{{ r.description or photo.title }}">
+      {% if prev %}<a class="icon-btn lg on-photo nav-l" href="{{ prev }}" aria-label="Previous photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>{% endif %}
+      {% if next %}<a class="icon-btn lg on-photo nav-r" href="{{ next }}" aria-label="Next photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>{% endif %}
+      <span class="pos">{{ position }}</span>
+    </div>
+    {% if similar %}
+    <div>
+      <div class="eyebrow" style="margin-bottom:10px">Similar memories</div>
+      <div class="similar">{% for s in similar %}<a href="{{ s.href }}" aria-label="{{ s.title }}"><img src="{{ s.url }}" alt="" loading="lazy"></a>{% endfor %}</div>
+    </div>
+    {% endif %}
+  </section>
+  <aside class="photo-side" aria-label="Details">
+    <div class="muted" style="font-size:13px">{{ [when, r.place]|select|join(' · ') or 'No date or place recorded' }}</div>
+    <h1 class="display d-md" style="margin-top:-6px">{{ photo.title }}</h1>
+    {% if r.description %}
+      <p class="desc">{{ r.description }}</p>
+      {% if r.objects or r.activities %}<div class="tags">{% for t in (r.objects or []) + (r.activities or []) %}<span>{{ t }}</span>{% endfor %}</div>{% endif %}
+      <div class="facts">
+        <div><small>Scene</small><b>{{ r.scene or '—' }}</b></div>
+        <div><small>Setting</small><b>{{ (r.setting or '—')|capitalize }}</b></div>
+        <div><small>People</small><b>{% if r.people_count is none %}—{% elif r.people_count == 0 %}None{% else %}{{ r.people_count }}{% endif %}</b></div>
+        <div><small>Mood</small><b>{{ (r.mood or '—')|capitalize }}</b></div>
+      </div>
+      <span class="badge">Described by {{ 'Gemini' if r.source == 'gemini' else 'the offline CLIP tagger' }} · searchable in the text index</span>
+    {% else %}
+      <p class="desc muted">No AI description yet. It appears once this photo is described (Logbook → Describe new photos).</p>
+    {% endif %}
+    {% if r.geolocation and r.geolocation not in ['N/A', 'Unknown location', 'Geocoder timed out'] %}<div class="muted" style="font-size:13px">{{ r.geolocation }}</div>{% endif %}
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px">
+      <a class="btn btn-accent" href="/assistant">Ask about this</a>
+      <div class="menu">
+        <button class="btn" id="add-btn" aria-haspopup="true" aria-expanded="false" {% if not albums %}disabled title="Create an album with Ask AI first"{% endif %}>Add to album</button>
+        <div class="menu-list" id="add-menu" hidden>
+          {% for a in albums %}<button data-album="{{ a.id }}">{{ a.name }} <span class="muted">· {{ a.count }}</span></button>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const btn = document.getElementById('add-btn'), menu = document.getElementById('add-menu');
+  btn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', !menu.hidden); };
+  document.addEventListener('click', () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); });
+  menu.querySelectorAll('[data-album]').forEach(b => b.onclick = async () => {
+    const r = await fetch(`/api/albums/${b.dataset.album}/add`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photo: {{ photo.id|tojson }} }) });
+    const d = await r.json();
+    VD.toast(d.message || d.error || 'Done');
+  });
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('.sheet')) return;
+    {% if prev %}if (e.key === 'ArrowLeft') location.href = {{ prev|tojson }};{% endif %}
+    {% if next %}if (e.key === 'ArrowRight') location.href = {{ next|tojson }};{% endif %}
+  });
+})();
+</script>
+{% endblock %}

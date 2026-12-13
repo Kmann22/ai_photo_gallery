@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Ask AI · Visual Diary{% endblock %}
+{% block bar_cta %}<button class="btn btn-caps" id="new-chat">New chat</button>{% endblock %}
+{% block content %}
+{% macro mic(target) %}<button type="button" class="mic" data-voice="{{ target }}" data-voice-submit aria-label="Ask with your voice" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>{% endmacro %}
+{% set go %}<button class="round-go" type="submit" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>{% endset %}
+
+<section class="ask-empty" id="empty">
+  <div class="eyebrow pulse">Ask AI</div>
+  <h1 class="display d-xl">What do you want to remember?</h1>
+  <p>Describe a moment in your own words, or say it out loud. Follow up to narrow it down, then save it as an album.</p>
+  <form class="ask-form" id="form-empty">
+    <label class="sr-only" for="q-empty">Ask about your photos</label>
+    <input class="field" id="q-empty" placeholder="e.g. my graduation, the outdoor ones" autocomplete="off" maxlength="2000">
+    {{ mic('#q-empty') }}
+    {{ go }}
+  </form>
+  <div class="suggest">
+    {% for s in ['Photos by the sea', 'A big group of friends', 'Photos from last year', 'Find duplicate photos'] %}
+    <button class="chip" data-say style="animation-delay: {{ 0.3 + loop.index0 * 0.08 }}s">{{ s }}</button>
+    {% endfor %}
+  </div>
+  {% if not llm %}<p class="notice" style="margin-top:26px">Search-only mode: <code>GEMINI_API_KEY</code> isn’t set, so each message runs a hybrid search. Add a key to <code>.env</code> to chat, follow up and create albums.</p>
+  {% elif described < total %}<p class="notice" style="margin-top:26px">{{ described }} of {{ total }} photos have AI descriptions so far. Search works on all of them; descriptions make it smarter.</p>{% endif %}
+</section>
+
+<section class="ask-chat" id="chatview" hidden>
+  <div class="chat" aria-label="Conversation">
+    <div class="chat-log" id="log" aria-live="polite"></div>
+    <div class="followups" id="followups">
+      {% for s in ['Only the outdoor ones', 'Summarise these', 'Save these as an album', 'Find duplicates'] %}<button class="chip" data-say>{{ s }}</button>{% endfor %}
+    </div>
+    <form class="chat-form" id="form-chat">
+      <label class="sr-only" for="q-chat">Message</label>
+      <input class="field" id="q-chat" placeholder="Ask a follow-up…" autocomplete="off" maxlength="2000">
+      {{ mic('#q-chat') }}
+      {{ go }}
+    </form>
+  </div>
+  <div class="results" id="results" hidden>
+    <div class="head">
+      <div>
+        <div class="eyebrow" id="res-count"></div>
+        <h2 class="display d-md" style="margin-top:6px" id="res-title">Results</h2>
+      </div>
+      <div style="display:flex; gap:8px">
+        <button class="btn" id="res-all"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>View all</button>
+        <button class="btn btn-inv" id="res-save">Save as album</button>
+      </div>
+    </div>
+    <div id="res-carousel"></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const { esc, openSheet, Carousel3D } = VD;
+  const empty = document.getElementById('empty'), chatview = document.getElementById('chatview');
+  const log = document.getElementById('log'), results = document.getElementById('results');
+  let car = null, current = [], lastQuery = 'Results', busy = false;
+  const newId = () => 's_' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now());
+  let sid; try { sid = localStorage.getItem('vd-session'); } catch (e) {}
+  if (!sid) { sid = newId(); try { localStorage.setItem('vd-session', sid); } catch (e) {} }
+
+  function toChat() { if (!empty.hidden) { empty.hidden = true; chatview.hidden = false; } }
+  function add(cls, html) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+  function showPhotos(p, title) {
+    current = p;
+    if (!p.length) { results.hidden = true; chatview.classList.remove('has-results'); return; }
+    chatview.classList.add('has-results');
+    if (results.hidden) { results.hidden = false; results.style.animation = 'none'; void results.offsetWidth; results.style.animation = ''; }
+    document.getElementById('res-count').textContent = p.length + (p.length === 1 ? ' memory' : ' memories') + ' found';
+    document.getElementById('res-title').textContent = title || lastQuery;
+    if (!car) car = new Carousel3D(document.getElementById('res-carousel'), p, { captions: true, loop: false, dots: p.length <= 16 });
+    else car.set(p);
+  }
+  function render(d) {
+    if (d.reply) add('msg assistant', esc(d.reply));
+    if (d.tools_used && d.tools_used.length) add('tools-used', esc(d.tools_used.join(' · ')));
+    const retrieval = (d.tools_used || []).some(t => !['create_album', 'describe_collection', 'get_photo_details'].includes(t));
+    if (d.photos && (d.photos.length || retrieval)) showPhotos(d.photos);
+    if (d.approval) approval(d.approval);
+  }
+  function approval(a) {
+    const card = add('approval', `<b>${esc(a.title)}</b><div class="muted" style="font-size:14px;margin-top:4px">${esc(a.detail)} Nothing else changes.</div>
+      <div class="mini">${(a.photos || []).map(p => `<img src="${esc(p.url)}" alt="">`).join('')}</div>
+      <div class="row"><button class="btn btn-accent yes">Save album</button><button class="btn no">Not now</button></div>`);
+    const decide = async ok => { card.querySelector('.row').innerHTML = `<small class="muted">${ok ? 'Approved' : 'Cancelled'}</small>`; await call('/api/chat/approve', { session_id: sid, approved: ok }); };
+    card.querySelector('.yes').onclick = () => decide(true);
+    card.querySelector('.no').onclick = () => decide(false);
+  }
+  async function call(url, body) {
+    busy = true;
+    const t = add('typing', '<span></span><span></span><span></span>');
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json(); t.remove();
+      if (!r.ok) { add('msg err', esc(d.error || 'Something went wrong.') + (d.detail ? `<small style="display:block;margin-top:6px;opacity:.7;font-size:12px;word-break:break-word">${esc(d.detail)}</small>` : '')); return; }
+      render(d);
+    } catch (e) { t.remove(); add('msg err', 'Could not reach the server.'); }
+    finally { busy = false; document.getElementById('q-chat').focus(); }
+  }
+  async function send(text) {
+    text = (text || '').trim();
+    if (!text || busy) return;
+    toChat();
+    if (!/album|save|summar|only|just|these|those/i.test(text)) lastQuery = text;
+    document.querySelectorAll('.approval .row button').forEach(b => { b.closest('.row').innerHTML = '<small class="muted">Skipped</small>'; });
+    add('msg user', esc(text));
+    document.getElementById('q-empty').value = ''; document.getElementById('q-chat').value = '';
+    await call('/api/chat', { session_id: sid, message: text });
+  }
+  document.getElementById('form-empty').addEventListener('submit', e => { e.preventDefault(); send(document.getElementById('q-empty').value); });
+  document.getElementById('form-chat').addEventListener('submit', e => { e.preventDefault(); send(document.getElementById('q-chat').value); });
+  document.querySelectorAll('[data-say]').forEach(b => b.addEventListener('click', () => send(b.textContent)));
+  document.getElementById('res-all').onclick = () => openSheet(document.getElementById('res-title').textContent, current);
+  document.getElementById('res-save').onclick = () => send('Save these as an album');
+  document.getElementById('new-chat').onclick = () => {
+    sid = newId(); try { localStorage.setItem('vd-session', sid); } catch (e) {}
+    log.innerHTML = ''; showPhotos([]); chatview.hidden = true; empty.hidden = false; document.getElementById('q-empty').focus();
+  };
+  fetch('/api/chat/history?session_id=' + encodeURIComponent(sid)).then(r => r.ok ? r.json() : null).then(h => {
+    if (!h || !h.messages.length) return;
+    toChat();
+    h.messages.forEach(m => add('msg ' + m.role, esc(m.text)));
+    showPhotos(h.photos || []);
+    if (h.approval) approval(h.approval);
+  }).catch(() => {});
+})();
+</script>
+{% endblock %}

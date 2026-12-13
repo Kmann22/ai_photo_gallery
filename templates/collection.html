@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Visual Diary{% endblock %}
+{% block content %}
+<div class="page">
+  <div class="head enter">
+    <div>
+      <div class="eyebrow">{{ eyebrow }}
+        {% if mode == 'hybrid' %} · <span title="CLIP visual search + AI description search, merged">hybrid search</span>
+        {% elif mode == 'clip' %} · <span title="Run enrich.py to add description search">CLIP search</span>{% endif %}</div>
+      <h1 class="display d-lg" style="margin-top:8px" title="{{ title }}">{{ title }}</h1>
+      <p class="muted" style="margin:10px 0 0">{{ photos|length }} memories</p>
+    </div>
+    <div style="display:flex; gap:10px">
+      {% if photos %}<button class="btn" id="view-all"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>View all</button>{% endif %}
+      <button class="btn btn-inv" data-open-search>New search</button>
+    </div>
+  </div>
+  {% if photos %}
+  <div id="carousel" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; --cw: min(260px, calc((100svh - 330px) / 1.433))"></div>
+  {% else %}
+  <div class="empty">Nothing matched. Try different words, or ask the assistant to help narrow it down.</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const photos = {{ photos|tojson }};
+  if (photos.length) {
+    new VD.Carousel3D(document.getElementById('carousel'), photos, { captions: true, loop: false, dots: photos.length <= 16 });
+    document.getElementById('view-all').onclick = () => VD.openSheet({{ title|tojson }}, photos);
+  }
+</script>
+{% endblock %}

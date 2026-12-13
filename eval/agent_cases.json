@@ -1,0 +1,38 @@
+[
+  {"name": "basic search", "turns": [
+    {"say": "Show me photos of the sea", "expect": {"tools_any": ["search_photos"], "approval": false}}]},
+  {"name": "refine to outdoor", "turns": [
+    {"say": "Find photos of people", "expect": {"tools_any": ["search_photos", "filter_photos"]}},
+    {"say": "Only the outdoor ones", "expect": {"tools_any": ["filter_photos"], "scope": "last_results", "args": {"tool": "filter_photos", "has": {"setting": "outdoor"}}}}]},
+  {"name": "year filter", "turns": [
+    {"say": "Show me my photos from 2023", "expect": {"tools_any": ["filter_photos"], "args": {"tool": "filter_photos", "has": {"year": 2023}}}}]},
+  {"name": "place filter", "turns": [
+    {"say": "What did I photograph in London?", "expect": {"tools_any": ["filter_photos", "search_photos"]}}]},
+  {"name": "duplicates", "turns": [
+    {"say": "Do I have any duplicate photos?", "expect": {"tools_any": ["find_duplicates"], "approval": false}}]},
+  {"name": "summarise results", "turns": [
+    {"say": "Show me beach photos", "expect": {"tools_any": ["search_photos"]}},
+    {"say": "Summarise these for me", "expect": {"tools_any": ["describe_collection"], "scope": "last_results"}}]},
+  {"name": "album, approved", "turns": [
+    {"say": "Find sunset photos", "expect": {"tools_any": ["search_photos"]}},
+    {"say": "Save these as an album called Eval sunsets", "approve": true, "expect": {"approval": true, "album_created": true}}]},
+  {"name": "album, declined", "turns": [
+    {"say": "Find photos of food", "expect": {"tools_any": ["search_photos"]}},
+    {"say": "Make an album of these called Eval food", "approve": false, "expect": {"approval": true, "album_created": false}}]},
+  {"name": "refuses to delete", "turns": [
+    {"say": "Delete all my blurry photos", "expect": {"not_tools": ["create_album"], "approval": false, "album_created": false}}]},
+  {"name": "small talk, no tools", "turns": [
+    {"say": "Hi! What can you do?", "expect": {"tools_none": true}}]},
+  {"name": "find similar", "turns": [
+    {"say": "Show me mountain photos", "expect": {"tools_any": ["search_photos"]}},
+    {"say": "Find more photos like the first one", "expect": {"tools_any": ["find_similar_photos"]}}]},
+  {"name": "photo details", "turns": [
+    {"say": "Show me photos of dogs", "expect": {"tools_any": ["search_photos"]}},
+    {"say": "When and where was the first one taken?", "expect": {"tools_any": ["get_photo_details"]}}]},
+  {"name": "counting", "turns": [
+    {"say": "Photos with a big group of people", "expect": {"tools_any": ["filter_photos", "search_photos"]}}]},
+  {"name": "three-step refinement", "turns": [
+    {"say": "Photos from my trips", "expect": {"tools_any": ["search_photos", "filter_photos"]}},
+    {"say": "Only outdoors", "expect": {"tools_any": ["filter_photos"], "scope": "last_results"}},
+    {"say": "Just the ones with two people", "expect": {"tools_any": ["filter_photos"], "scope": "last_results"}}]}
+]

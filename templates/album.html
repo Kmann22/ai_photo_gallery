@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · Visual Diary{% endblock %}
+{% block content %}
+<div class="page">
+  <a href="/albums" class="muted" style="font-size:13px; text-decoration:none; align-self:flex-start">← All albums</a>
+  <div class="head enter">
+    <div>
+      <h1 class="display d-lg" title="{{ name }}">{{ name }}</h1>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px">
+        {% if span %}<span class="chip">{{ span }}</span>{% endif %}
+        <span class="chip">{{ photos|length }} photo{{ 's' if photos|length != 1 }}</span>
+        <span class="chip accent">{{ badge }}</span>
+      </div>
+    </div>
+    {% if photos %}
+    <div style="display:flex; gap:10px; flex-wrap:wrap">
+      <button class="btn btn-accent" id="play"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Play slideshow</button>
+      {% if photos|length > 6 %}<button class="btn" id="view-all">View all {{ photos|length }}</button>{% endif %}
+      <a class="btn" href="/assistant">Add photos</a>
+    </div>
+    {% endif %}
+  </div>
+  {% if photos %}
+  <div class="bento n{{ photos|length if photos|length < 4 else 'x' }}">
+    {% for p in photos[:6] %}
+    <a class="tile" href="{{ p.href }}" style="animation-delay: {{ loop.index0 * 0.07 }}s"><img src="{{ p.url }}" alt="" loading="lazy"><span class="cap"><b>{{ p.title }}</b><span>{{ p.caption or p.line }}</span></span></a>
+    {% endfor %}
+  </div>
+  {% else %}<div class="empty">This album is empty.</div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const photos = {{ photos|tojson }};
+  if (!photos.length) return;
+  const all = document.getElementById('view-all');
+  if (all) all.onclick = () => VD.openSheet({{ name|tojson }}, photos);
+  const slides = photos.slice(0, 40);
+  let i = 0, timer = null, el = null;
+  function draw() {
+    el.querySelectorAll('.slide').forEach((s, k) => s.classList.toggle('on', k === i));
+    el.querySelectorAll('.bars span').forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'on' : ''; b.innerHTML = '<i></i>'; });
+    const p = slides[i];
+    const cap = el.querySelector('.scap');
+    cap.innerHTML = `<h2>${VD.esc(p.title)}</h2><p>${VD.esc(p.caption || p.line || '')}</p>`;
+    cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = '';
+  }
+  function step(d) { i = (i + d + slides.length) % slides.length; draw(); restart(); }
+  function restart() { clearInterval(timer); timer = setInterval(() => step(1), 3200); }
+  function close() { clearInterval(timer); el.remove(); el = null; removeEventListener('keydown', keys); }
+  function keys(e) { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); }
+  document.getElementById('play').onclick = () => {
+    i = 0;
+    el = document.createElement('div');
+    el.className = 'slideshow'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Slideshow');
+    el.innerHTML = slides.map(p => `<div class="slide"><img src="${VD.esc(p.url)}" alt=""></div>`).join('') +
+      `<div class="bars">${slides.map(() => '<span><i></i></span>').join('')}</div><div class="scap"></div>
+       <button class="icon-btn lg on-photo close-x" aria-label="Close slideshow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+       <div class="ctrl"><button class="icon-btn lg on-photo" data-d="-1" aria-label="Previous photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+       <button class="icon-btn lg on-photo" data-d="1" aria-label="Next photo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>`;
+    document.body.appendChild(el);
+    el.querySelector('.close-x').onclick = close;
+    el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => step(+b.dataset.d));
+    addEventListener('keydown', keys);
+    el.querySelector('.close-x').focus();
+    draw(); restart();
+  };
+})();
+</script>
+{% endblock %}

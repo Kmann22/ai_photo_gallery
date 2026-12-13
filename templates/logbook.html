@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Logbook · Visual Diary{% endblock %}
+{% block content %}
+{% set described = desc_stats.values()|sum %}
+<div class="page">
+  <div class="head enter">
+    <div>
+      <div class="eyebrow">Logbook</div>
+      <h1 class="display d-lg" style="margin-top:8px">Your diary at a glance</h1>
+    </div>
+  </div>
+  <div class="stats">
+    {% for v, label in [(total_photos, 'memories'), (unique_years, 'years captured'), (locations_count, 'places'), (described, 'described by AI')] %}
+    <div class="panel stat enter" style="animation-delay: {{ loop.index0 * 0.08 }}s"><b data-count="{{ v }}">0</b><span>{{ label }}</span></div>
+    {% endfor %}
+  </div>
+  <div class="panels enter" style="animation-delay:.25s">
+    <section class="panel" aria-label="AI layer">
+      <h2>AI layer</h2>
+      <div class="status-row"><i style="background: {{ '#4ade80' if llm else '#f87171' }}"></i><span>Assistant</span><small>{{ ('Gemini · ' ~ model) if llm else 'off · add GEMINI_API_KEY' }}</small></div>
+      <div class="status-row"><i style="background:#4ade80"></i><span>Descriptions</span><small>{{ desc_stats.get('gemini', 0) }} Gemini · {{ desc_stats.get('clip', 0) }} offline</small></div>
+      <div class="status-row"><i style="background: {{ '#4ade80' if text_docs else '#fbbf24' }}"></i><span>Search</span><small>{{ 'Hybrid · ' ~ text_docs ~ ' text docs' if text_docs else 'CLIP only (no descriptions yet)' }}</small></div>
+      <div class="status-row"><i style="background: {{ '#f87171' if voice == 'off' else '#4ade80' }}"></i><span>Voice questions</span><small>{{ {'whisper': 'Local Whisper', 'browser': 'Browser speech', 'off': 'Off'}[voice] }}</small></div>
+      <div style="margin-top:14px">
+        <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px" class="muted"><span id="enrich-label">{{ (waiting ~ ' photos waiting for a description') if waiting else 'Every photo is described' }}</span><span id="enrich-pct"></span></div>
+        <div class="progress"><i id="enrich-bar" style="width: {{ '0%' if waiting else '100%' }}"></i></div>
+      </div>
+      <button class="btn btn-inv" id="enrich-btn" style="margin-top:14px" {% if not waiting or enrich.running %}disabled{% endif %}>{{ 'Describe new photos' if waiting else 'All caught up ✓' }}</button>
+      {% if enrich.error %}<p class="muted" style="font-size:12px; margin:10px 0 0">Last error: {{ enrich.error[:140] }}</p>{% endif %}
+    </section>
+    <section class="panel" aria-label="Agent tools">
+      <h2>Agent tools</h2>
+      {% if tool_stats %}
+      <table>
+        <thead><tr><th scope="col">Tool</th><th scope="col" class="num">Calls</th><th scope="col" style="padding-left:14px">Success</th><th scope="col" class="num">ms</th></tr></thead>
+        <tbody>
+          {% for t in tool_stats[:7] %}{% set pct = ((t.ok or 0) / t.calls * 100)|round|int %}
+          <tr><td><code>{{ t.tool }}</code></td><td class="num">{{ t.calls }}</td><td><div class="meter"><span><i style="width: {{ pct }}%"></i></span>{{ pct }}%</div></td><td class="num">{{ (t.ms or 0)|round|int }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="muted" style="margin:0; line-height:1.5">No tool calls yet. Every search, filter and album the assistant runs is logged here with its success rate and speed.</p>{% endif %}
+    </section>
+    <section class="panel" aria-label="Just arrived">
+      <div style="display:flex; justify-content:space-between; align-items:baseline"><h2>Just arrived</h2><a href="/" class="muted" style="font-size:12px; text-decoration:none">See all →</a></div>
+      {% if recent %}<div class="thumbs">{% for p in recent %}<a class="tile" href="{{ p.href }}" aria-label="{{ p.title }}"><img src="{{ p.url }}" alt="" loading="lazy"></a>{% endfor %}</div>
+      {% else %}<p class="muted" style="margin:0">Nothing yet. Drop photos into data/raw.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  // count up the numbers
+  const els = [...document.querySelectorAll('[data-count]')], start = performance.now();
+  (function tick(now) {
+    const t = Math.min(1, (now - start) / 1300), e = 1 - Math.pow(1 - t, 3);
+    els.forEach(el => el.textContent = Math.round(+el.dataset.count * e).toLocaleString());
+    if (t < 1) requestAnimationFrame(tick);
+  })(start);
+  // describe new photos, with live progress
+  const btn = document.getElementById('enrich-btn'), bar = document.getElementById('enrich-bar');
+  const label = document.getElementById('enrich-label'), pct = document.getElementById('enrich-pct');
+  async function poll() {
+    const s = (await (await fetch('/api/status')).json()).enrichment;
+    const p = s.total ? Math.round(s.done / s.total * 100) : 100;
+    bar.style.width = p + '%'; pct.textContent = s.running ? p + '%' : '';
+    if (s.running) { label.textContent = `Describing ${s.done} / ${s.total} (${s.source})`; btn.disabled = true; btn.textContent = 'Describing…'; setTimeout(poll, 1500); }
+    else if (s.total) { label.textContent = s.error ? 'Stopped: ' + s.error.slice(0, 80) : 'Done. Reload to see the new numbers.'; btn.textContent = 'All caught up ✓'; }
+  }
+  btn.onclick = async () => { btn.disabled = true; await fetch('/api/enrich', { method: 'POST' }); setTimeout(poll, 400); };
+  {% if enrich.running %}poll();{% endif %}
+})();
+</script>
+{% endblock %}
